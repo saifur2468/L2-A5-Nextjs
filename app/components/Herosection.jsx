@@ -140,12 +140,12 @@ return (
         </p>
 
         {/* AI Search Bar */}
-        <div className="w-full max-w-2xl">
+        {/* <div className="w-full max-w-2xl">
           <AISearchBar onSearchResults={(result) => setAiResult(result)} />
-        </div>
+        </div> */}
 
         {/* AI Search Results */}
-        {aiResult && (
+        {/* {aiResult && (
           <div className="w-full max-w-2xl rounded-2xl border border-white/20 bg-black/75 p-5 text-left text-white shadow-2xl backdrop-blur-md sm:p-6">
             <h3 className="mb-3 text-sm font-bold text-rose-400">
               ✨ AI Search Recommendations:
@@ -154,7 +154,7 @@ return (
               {aiResult}
             </p>
           </div>
-        )}
+        )} */}
 
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 lg:justify-start">
