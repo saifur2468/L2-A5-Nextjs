@@ -1,17 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import Image from 'next/image';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import {
-  MapPin,
-  Home as HomeIcon,
-  Search,
-  Filter,
-  ArrowRight,
-  ChevronLeft,
-  ChevronRight,
-} from 'lucide-react';
+  FaMapMarkerAlt,
+  FaHome,
+  FaSearch,
+  FaFilter,
+  FaChevronLeft,
+  FaChevronRight,
+  FaRedo,
+  FaEye,
+} from 'react-icons/fa';
 
 interface Category {
   name: string;
@@ -22,6 +23,7 @@ interface Property {
   title: string;
   description: string;
   location: string;
+  images?: string[];
   pricePerMonth: number;
   amenities: string[];
   isAvailable: boolean;
@@ -32,10 +34,35 @@ interface Property {
   category?: Category;
 }
 
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || 'https://prisma-project-tau-dun.vercel.app/api'
+).replace(/\/$/, '');
+
+const FALLBACK_IMAGE =
+  'https://images.unsplash.com/photo-1560518883-ce09059eeffa?q=80&w=800';
+
+const containerVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: { staggerChildren: 0.07 },
+  },
+};
+
+const cardVariants = {
+  hidden: { opacity: 0, y: 18 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.4, ease: 'easeOut' as const },
+  },
+};
+
 export default function PropertiesPage() {
   const [properties, setProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
 
   // Filters
   const [search, setSearch] = useState('');
@@ -44,31 +71,34 @@ export default function PropertiesPage() {
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 4; 
+  const itemsPerPage = 4;
 
   useEffect(() => {
     let ignore = false;
 
-    (async () => {
+    const loadProperties = async () => {
       try {
-        const params = new URLSearchParams();
+        setLoading(true);
+        setError('');
 
+        const params = new URLSearchParams();
         if (location.trim()) {
           params.append('location', location.trim());
         }
-
-        if (maxPrice !== null) {
+        if (maxPrice !== null && maxPrice > 0) {
           params.append('maxPrice', maxPrice.toString());
         }
-        const API_URL = 'https://prisma-project-tau-dun.vercel.app/api';
 
         const queryString = params.toString();
-        const url = queryString ? `${API_URL}/properties?${queryString}` : `${API_URL}/properties`;
+        const url = queryString
+          ? `${API_URL}/properties?${queryString}`
+          : `${API_URL}/properties`;
 
         const response = await fetch(url, {
           method: 'GET',
           cache: 'no-store',
         });
+
         if (!response.ok) {
           throw new Error('Failed to fetch properties');
         }
@@ -77,9 +107,9 @@ export default function PropertiesPage() {
 
         if (!ignore) {
           if (result.success) {
-            setProperties(result.data || []);
+            setProperties(Array.isArray(result.data) ? result.data : []);
             setError('');
-            setCurrentPage(1); 
+            setCurrentPage(1);
           } else {
             setProperties([]);
             setError(result.message || 'Failed to load properties');
@@ -95,56 +125,68 @@ export default function PropertiesPage() {
           setLoading(false);
         }
       }
-    })();
+    };
+
+    loadProperties();
 
     return () => {
       ignore = true;
     };
-  }, [location, maxPrice]);
+  }, [location, maxPrice, retryCount]);
 
   const filteredProperties = properties.filter((property) => {
-    const searchText = search.toLowerCase();
+    const searchText = search.trim().toLowerCase();
+    if (!searchText) return true;
 
     return (
       property.title.toLowerCase().includes(searchText) ||
       property.location.toLowerCase().includes(searchText) ||
-      property.category?.name?.toLowerCase().includes(searchText)
+      (property.category?.name || '').toLowerCase().includes(searchText)
     );
   });
 
   // Pagination Logic
-  const totalPages = Math.ceil(filteredProperties.length / itemsPerPage);
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const currentProperties = filteredProperties.slice(startIndex, startIndex + itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(filteredProperties.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * itemsPerPage;
+  const currentProperties = filteredProperties.slice(
+    startIndex,
+    startIndex + itemsPerPage,
+  );
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 px-4 py-10 transition-colors duration-300">
+    <div className="min-h-screen bg-white dark:bg-slate-950 text-black dark:text-slate-100 px-4 py-10 sm:py-12 transition-colors duration-300">
       <div className="max-w-7xl mx-auto">
         {/* Page Header */}
         <div className="mb-8">
-          <h1 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white">
-            Explore Properties
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-blue-700 dark:text-blue-400">
+            <FaHome className="w-3.5 h-3.5" />
+            Verified Listings
+          </span>
+          <h1 className="mt-1.5 text-3xl md:text-4xl font-extrabold tracking-tight text-black dark:text-white">
+            Explore{' '}
+            <span className="text-blue-700 dark:text-blue-400">Properties</span>
           </h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-2">
+          <p className="text-slate-600 dark:text-slate-400 mt-2 text-sm sm:text-base">
             Find your perfect rental property.
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
           {/* Sidebar Filter */}
-          <aside className="bg-white dark:bg-gray-900 p-6 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-sm h-fit space-y-6 transition-colors duration-300">
-            <div className="flex items-center gap-2 border-b border-gray-100 dark:border-gray-800 pb-4">
-              <Filter className="w-5 h-5 text-gray-700 dark:text-gray-300" />
-              <h2 className="font-bold text-gray-900 dark:text-white">Filters</h2>
+          <aside className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs h-fit space-y-6 transition-colors duration-300">
+            <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-4">
+              <FaFilter className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+              <h2 className="font-bold text-black dark:text-white">Filters</h2>
             </div>
 
             {/* Search */}
             <div>
-              <label className="block text-xs font-bold text-gray-600 dark:text-gray-400 uppercase mb-2">
+              <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase mb-2">
                 Search
               </label>
               <div className="relative">
-                <Search className="w-4 h-4 absolute left-3 top-3.5 text-gray-400 dark:text-gray-500" />
+                <FaSearch className="w-3.5 h-3.5 absolute left-3.5 top-3.5 text-slate-400 dark:text-slate-500" />
                 <input
                   type="text"
                   value={search}
@@ -153,14 +195,14 @@ export default function PropertiesPage() {
                     setCurrentPage(1);
                   }}
                   placeholder="Search property..."
-                  className="w-full pl-9 pr-3 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-black dark:focus:ring-white transition-all"
+                  className="w-full pl-9 pr-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-black dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 transition-all"
                 />
               </div>
             </div>
 
             {/* Location */}
             <div>
-              <label className="block text-xs font-bold text-gray-600 dark:text-gray-400 uppercase mb-2">
+              <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase mb-2">
                 Location
               </label>
               <input
@@ -168,40 +210,46 @@ export default function PropertiesPage() {
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="Dhanmondi, Gulshan..."
-                className="w-full px-3 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-black dark:focus:ring-white transition-all"
+                className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-black dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 transition-all"
               />
             </div>
 
             {/* Max Price */}
             <div>
               <div className="flex justify-between items-center mb-2">
-                <label className="text-xs font-bold text-gray-600 dark:text-gray-400 uppercase">
+                <label className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase">
                   Max Rent
                 </label>
-                <span className="text-xs font-bold text-blue-600 dark:text-blue-400">
-                  ৳{maxPrice?.toLocaleString() || 0}
+                <span className="text-xs font-bold text-blue-700 dark:text-blue-400">
+                  {maxPrice !== null && maxPrice > 0
+                    ? `৳${maxPrice.toLocaleString()}`
+                    : 'Any'}
                 </span>
               </div>
               <input
                 type="range"
-                min="5000"
+                min="0"
                 max="150000"
                 step="5000"
                 value={maxPrice !== null ? maxPrice : 0}
-                onChange={(e) => setMaxPrice(Number(e.target.value))}
-                className="w-full accent-black dark:accent-white cursor-pointer"
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setMaxPrice(val > 0 ? val : null);
+                }}
+                className="w-full accent-blue-600 cursor-pointer"
               />
             </div>
 
             {/* Reset */}
             <button
+              type="button"
               onClick={() => {
                 setSearch('');
                 setLocation('');
                 setMaxPrice(null);
                 setCurrentPage(1);
               }}
-              className="w-full py-2.5 text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded-xl hover:bg-red-100 dark:hover:bg-red-900/40 transition cursor-pointer"
+              className="w-full py-2.5 text-xs font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 rounded-xl hover:bg-blue-100 dark:hover:bg-blue-900/60 transition cursor-pointer"
             >
               Reset Filters
             </button>
@@ -215,7 +263,7 @@ export default function PropertiesPage() {
                 {[1, 2, 3, 4].map((item) => (
                   <div
                     key={item}
-                    className="bg-white dark:bg-gray-900 rounded-3xl h-80 animate-pulse border border-gray-100 dark:border-gray-800"
+                    className="bg-white dark:bg-slate-900 rounded-xl h-96 animate-pulse border border-slate-200 dark:border-slate-800"
                   />
                 ))}
               </div>
@@ -223,22 +271,26 @@ export default function PropertiesPage() {
 
             {/* Error */}
             {!loading && error && (
-              <div className="text-center py-16 bg-white dark:bg-gray-900 rounded-3xl border border-gray-100 dark:border-gray-800 transition-colors">
-                <p className="text-red-500 font-medium">{error}</p>
+              <div className="text-center py-16 px-6 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs transition-colors">
+                <p className="text-red-600 dark:text-red-400 font-bold text-sm sm:text-base">
+                  {error}
+                </p>
                 <button
-                  onClick={() => setLoading(true)}
-                  className="mt-4 px-5 py-2 bg-black dark:bg-white text-white dark:text-black rounded-xl text-sm font-semibold transition"
+                  type="button"
+                  onClick={() => setRetryCount((c) => c + 1)}
+                  className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition cursor-pointer"
                 >
-                  Try Again
+                  <FaRedo className="w-3 h-3" />
+                  <span>Try Again</span>
                 </button>
               </div>
             )}
 
             {/* No Data */}
             {!loading && !error && filteredProperties.length === 0 && (
-              <div className="text-center py-16 bg-white dark:bg-gray-900 rounded-3xl border border-gray-100 dark:border-gray-800 transition-colors">
-                <HomeIcon className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-                <p className="text-gray-500 dark:text-gray-400 font-medium">
+              <div className="text-center py-16 px-6 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs transition-colors">
+                <FaHome className="w-10 h-10 text-blue-700 dark:text-blue-400 mx-auto mb-3 opacity-70" />
+                <p className="text-black dark:text-white font-bold">
                   No properties match your filter.
                 </p>
               </div>
@@ -246,99 +298,123 @@ export default function PropertiesPage() {
 
             {/* Property Cards */}
             {!loading && !error && currentProperties.length > 0 && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {currentProperties.map((property) => (
-                  <Link
-                    key={property.id}
-                    href={`/properties/${property.id}`}
-                    className="group bg-white dark:bg-gray-900 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden hover:shadow-xl transition-all duration-300 flex flex-col"
-                  >
-                    {/* Image */}
-                    <div className="relative h-52 w-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
-                      <Image
-                        src="https://images.unsplash.com/photo-1560518883-ce09059eeffa?q=80&w=800"
-                        alt={property.title}
-                        fill
-                        sizes="(max-width: 768px) 100vw, 50vw"
-                        className="object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
+              <motion.div
+                variants={containerVariants}
+                initial="hidden"
+                animate="visible"
+                className="grid grid-cols-1 md:grid-cols-2 gap-6"
+              >
+                {currentProperties.map((property) => {
+                  const coverImage =
+                    Array.isArray(property.images) && property.images.length > 0
+                      ? property.images[0]
+                      : FALLBACK_IMAGE;
 
-                      {/* Status */}
-                      <div className="absolute top-4 left-4">
-                        <span
-                          className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                            property.isAvailable
-                              ? 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300'
-                              : 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
-                          }`}
+                  return (
+                    <motion.div
+                      key={property.id}
+                      variants={cardVariants}
+                      whileHover={{ y: -4 }}
+                      transition={{ duration: 0.2 }}
+                      className="group bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-600 dark:hover:border-blue-400 shadow-xs hover:shadow-md overflow-hidden transition-all duration-200 flex flex-col justify-between"
+                    >
+                      <div>
+                        {/* Top Image with Category Pill & Status/Eye Badge */}
+                        <div className="relative h-56 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <img
+                            src={coverImage}
+                            alt={property.title}
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = FALLBACK_IMAGE;
+                            }}
+                            className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          />
+
+                          {property.category?.name && (
+                            <span className="absolute top-3.5 left-3.5 rounded-xl bg-blue-600 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white shadow-xs">
+                              {property.category.name}
+                            </span>
+                          )}
+
+                          <span
+                            title={
+                              property.isAvailable ? 'Available' : 'Not Available'
+                            }
+                            className="absolute top-3.5 right-3.5 inline-flex items-center gap-1 rounded-xl bg-black/65 px-2.5 py-1.5 text-[11px] font-semibold text-white backdrop-blur-xs"
+                          >
+                            <FaEye className="w-3 h-3" />
+                            <span>
+                              {property.isAvailable ? 'Available' : 'Booked'}
+                            </span>
+                          </span>
+                        </div>
+
+                        {/* Card Body (Only Existing Code Fields) */}
+                        <div className="p-5">
+                          <h3 className="font-extrabold text-black dark:text-white text-lg sm:text-xl group-hover:text-blue-700 dark:group-hover:text-blue-400 transition line-clamp-1">
+                            {property.title}
+                          </h3>
+
+                          <p className="mt-1.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
+                            <FaMapMarkerAlt className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+                            <span className="truncate">{property.location}</span>
+                          </p>
+
+                          <div className="mt-3 flex items-baseline gap-1.5">
+                            <span className="text-xl sm:text-2xl font-extrabold text-blue-700 dark:text-blue-400">
+                              ৳{property.pricePerMonth.toLocaleString()}
+                            </span>
+                            <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
+                              / month
+                            </span>
+                          </div>
+
+                          <p className="mt-3 text-xs sm:text-sm text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
+                            {property.description}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Divider + Full-Width Action Button */}
+                      <div className="px-5 pb-5 pt-3 border-t border-slate-100 dark:border-slate-800">
+                        <Link
+                          href={`/properties/${property.id}`}
+                          className="block w-full text-center rounded-xl bg-black dark:bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 py-3 text-xs sm:text-sm font-bold text-white transition-colors"
                         >
-                          {property.isAvailable ? 'Available' : 'Not Available'}
-                        </span>
+                          View Details
+                        </Link>
                       </div>
-
-                      {/* Price */}
-                      <div className="absolute bottom-4 right-4">
-                        <span className="bg-black/80 dark:bg-gray-800/90 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-sm font-bold border border-white/10">
-                          ৳{property.pricePerMonth.toLocaleString()} /mo
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Content */}
-                    <div className="p-5 flex flex-col flex-1">
-                      {property.category?.name && (
-                        <span className="text-xs font-semibold text-blue-600 dark:text-blue-400 mb-1">
-                          {property.category.name}
-                        </span>
-                      )}
-
-                      <h3 className="font-bold text-gray-900 dark:text-white text-lg group-hover:text-blue-600 dark:group-hover:text-blue-400 transition line-clamp-1">
-                        {property.title}
-                      </h3>
-
-                      <p className="text-sm text-gray-500 dark:text-gray-400 flex items-center gap-1 mt-2">
-                        <MapPin className="w-4 h-4" />
-                        {property.location}
-                      </p>
-
-                      <p className="text-sm text-gray-500 dark:text-gray-400 mt-3 line-clamp-2">
-                        {property.description}
-                      </p>
-
-                      {/* Action CTA Badge */}
-                      <div className="mt-4 flex items-center justify-between pt-4 border-t border-gray-100 dark:border-gray-800">
-                        <span className="text-xs font-semibold text-gray-600 dark:text-gray-300 group-hover:text-black dark:group-hover:text-white flex items-center gap-1 transition-colors">
-                          View Details & Rent <ArrowRight className="w-3.5 h-3.5" />
-                        </span>
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
+                    </motion.div>
+                  );
+                })}
+              </motion.div>
             )}
 
             {/* Pagination Controls */}
-            {!loading && !error && totalPages > 1 && (
+            {!loading && !error && filteredProperties.length > 0 && totalPages > 1 && (
               <div className="flex items-center justify-center gap-2 pt-6">
                 <button
+                  type="button"
                   onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
-                  disabled={currentPage === 1}
-                  className="p-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  disabled={safePage === 1}
+                  className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-black dark:text-slate-200 hover:border-blue-600 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                   aria-label="Previous Page"
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  <FaChevronLeft className="w-3.5 h-3.5" />
                 </button>
 
                 {Array.from({ length: totalPages }, (_, index) => {
                   const pageNumber = index + 1;
                   return (
                     <button
+                      type="button"
                       key={pageNumber}
                       onClick={() => setCurrentPage(pageNumber)}
-                      className={`px-4 py-2 rounded-xl text-sm font-bold transition ${
-                        currentPage === pageNumber
-                          ? 'bg-black dark:bg-white text-white dark:text-black shadow-md'
-                          : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+                      className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+                        safePage === pageNumber
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-black dark:text-slate-200 hover:border-blue-600'
                       }`}
                     >
                       {pageNumber}
@@ -347,12 +423,15 @@ export default function PropertiesPage() {
                 })}
 
                 <button
-                  onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
-                  disabled={currentPage === totalPages}
-                  className="p-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  type="button"
+                  onClick={() =>
+                    setCurrentPage((prev) => Math.min(prev + 1, totalPages))
+                  }
+                  disabled={safePage === totalPages}
+                  className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-black dark:text-slate-200 hover:border-blue-600 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                   aria-label="Next Page"
                 >
-                  <ChevronRight className="w-5 h-5" />
+                  <FaChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             )}
