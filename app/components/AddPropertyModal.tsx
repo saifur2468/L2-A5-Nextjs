@@ -1,245 +1,559 @@
 'use client';
 
-import { useState } from 'react';
-import { Loader2, Image as ImageIcon, ChevronDown, UploadCloud } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import {
+  FaChevronDown,
+  FaSpinner,
+  FaCloudUploadAlt,
+  FaTimes,
+  FaHome,
+  FaBuilding,
+  FaWallet,
+  FaBolt,
+  FaTint,
+  FaCar,
+  FaCheckCircle,
+} from 'react-icons/fa';
 
-import type { Category } from "../dashboard/landlord/types";
-interface AddPropertyModalProps {
-  categories?: Category[];
-  onClose: () => void;
-  onSuccess: () => void;
-  showToast: (msg: string, type?: 'success' | 'error') => void;
+const API_BASE = 'https://prisma-project-tau-dun.vercel.app/api';
+
+interface Category {
+  id: string;
+  name: string;
 }
 
-export default function AddPropertyModal({ categories = [], onClose, onSuccess, showToast }: AddPropertyModalProps) {
+interface AddPropertyModalProps {
+  isOpen?: boolean;
+  categories?: Category[];
+  onClose: () => void;
+  onSuccess?: () => void;
+  showToast?: (message: string, type?: 'success' | 'error') => void;
+}
+
+const initialFormData = {
+  title: '',
+  description: '',
+  pricePerMonth: '',
+  location: '',
+  categoryId: '',
+  amenities: '',
+  sqft: '',
+  beds: '',
+  baths: '',
+  balconies: '',
+  drawingRooms: '',
+  floorNumber: '',
+  totalFloors: '',
+  hasLift: false,
+  serviceCharge: '',
+  electricityBillInfo: '',
+  waterBillInfo: '',
+  hasParking: false,
+  isAvailable: true,
+};
+
+export default function AddPropertyModal({
+  isOpen = true,
+  categories: initialCategories = [],
+  onClose,
+  onSuccess,
+  showToast,
+}: AddPropertyModalProps) {
   const [loading, setLoading] = useState(false);
-  const [uploadingImg, setUploadingImg] = useState(false);
-  
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    location: '',
-    pricePerMonth: '',
-    categoryId: '',
-    amenities: 'WiFi, AC, Parking',
-    imageUrl: '',
-    isAvailable: true,
-  });
+  const [categories, setCategories] = useState<Category[]>(initialCategories);
+  const [fetchingCategories, setFetchingCategories] = useState(
+    initialCategories.length === 0,
+  );
+  const [formData, setFormData] = useState(initialFormData);
+  const [images, setImages] = useState<File[]>([]);
+  const [imagePreviews, setImagePreviews] = useState<string[]>([]);
+  const [error, setError] = useState('');
 
-  const fallbackCategories = [
-    { id: '1', name: 'Apartment' },
-    { id: '2', name: 'Family House' },
-    { id: '3', name: 'sublet' },
-    { id: '4', name: 'Duplex' },
-    { id: '5', name: 'PentHouse' },
-  ];
+  useEffect(() => {
+    if (!isOpen) return;
 
-  const categoryList = categories.length > 0 ? categories : fallbackCategories;
-
-  
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setUploadingImg(true);
-    const data = new FormData();
-    data.append('file', file);
-    data.append('upload_preset', 'your_unsigned_preset'); // আপনার ক্লাউডিনারি প্রিসেট নাম এখানে দিন
-
-    try {
-      const res = await fetch('https://api.cloudinary.com/v1_1/your_cloud_name/image/upload', {
-        method: 'POST',
-        body: data,
-      });
-      const result = await res.json();
-      if (result.secure_url) {
-        setFormData((prev) => ({ ...prev, imageUrl: result.secure_url }));
-        showToast('Image uploaded successfully!', 'success');
-      }
-    } catch (err) {
-      showToast('Image upload failed!', 'error');
-    } finally {
-      setUploadingImg(false);
+    if (initialCategories.length > 0) {
+      setCategories(initialCategories);
+      setFetchingCategories(false);
+      return;
     }
+
+    let active = true;
+    const fetchCategories = async () => {
+      try {
+        setFetchingCategories(true);
+        const res = await fetch(`${API_BASE}/categories`);
+        const result = await res.json();
+        if (active && res.ok && result.success) {
+          setCategories(result.data || []);
+        }
+      } catch {
+        if (active) setError('Unable to load categories.');
+      } finally {
+        if (active) setFetchingCategories(false);
+      }
+    };
+
+    fetchCategories();
+    return () => {
+      active = false;
+    };
+  }, [isOpen, initialCategories]);
+
+  useEffect(() => {
+    return () => {
+      imagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [imagePreviews]);
+
+  if (!isOpen) return null;
+
+  const handleChange = (
+    e: React.ChangeEvent<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >,
+  ) => {
+    const { name, value, type } = e.target;
+    if (type === 'checkbox') {
+      const target = e.target as HTMLInputElement;
+      setFormData((prev) => ({ ...prev, [name]: target.checked }));
+    } else {
+      setFormData((prev) => ({ ...prev, [name]: value }));
+    }
+  };
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = Array.from(e.target.files || []);
+    const validFiles = selectedFiles.filter(
+      (file) => file.type.startsWith('image/') && file.size <= 5 * 1024 * 1024,
+    );
+
+    if (validFiles.length !== selectedFiles.length) {
+      setError('Only images up to 5MB each are allowed.');
+    } else {
+      setError('');
+    }
+
+    const combinedFiles = [...images, ...validFiles];
+    if (combinedFiles.length > 10) {
+      setError('Maximum 10 images allowed.');
+      return;
+    }
+
+    setImages(combinedFiles);
+    setImagePreviews((prev) => [
+      ...prev,
+      ...validFiles.map((file) => URL.createObjectURL(file)),
+    ]);
+    e.target.value = '';
+  };
+
+  const removeImage = (index: number) => {
+    URL.revokeObjectURL(imagePreviews[index]);
+    setImages((prev) => prev.filter((_, i) => i !== index));
+    setImagePreviews((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
-    try {
-      const token = localStorage.getItem('token') as string;
-      const payload = {
-        title: formData.title,
-        description: formData.description,
-        location: formData.location,
-        pricePerMonth: Number(formData.pricePerMonth),
-        categoryId: formData.categoryId,
-        amenities: formData.amenities.split(',').map((item) => item.trim()),
-        images: formData.imageUrl ? [formData.imageUrl] : [], // Prisma Schema-র images অ্যারের সাথে ম্যাচ করার জন্য
-        isAvailable: formData.isAvailable,
-      };
+    setError('');
 
-      const res = await fetch('https://prisma-project-tau-dun.vercel.app/api/landlord/properties', {
+    if (images.length === 0) {
+      setError('Please upload at least one property image.');
+      return;
+    }
+
+    const token = localStorage.getItem('token');
+    if (!token) {
+      setError('Please login first.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const body = new FormData();
+      body.append('title', formData.title);
+      body.append('description', formData.description);
+      body.append('location', formData.location);
+      body.append('pricePerMonth', formData.pricePerMonth);
+      body.append('categoryId', formData.categoryId);
+      body.append(
+        'amenities',
+        JSON.stringify(
+          formData.amenities
+            .split(',')
+            .map((item) => item.trim())
+            .filter(Boolean),
+        ),
+      );
+      body.append('isAvailable', String(formData.isAvailable));
+      body.append('sqft', formData.sqft);
+      body.append('beds', formData.beds);
+      body.append('baths', formData.baths);
+      body.append('balconies', formData.balconies);
+      body.append('drawingRooms', formData.drawingRooms);
+      body.append('floorNumber', formData.floorNumber);
+      body.append('totalFloors', formData.totalFloors);
+      body.append('hasLift', String(formData.hasLift));
+      body.append('hasParking', String(formData.hasParking));
+      body.append('serviceCharge', formData.serviceCharge);
+      body.append('electricityBillInfo', formData.electricityBillInfo);
+      body.append('waterBillInfo', formData.waterBillInfo);
+
+      images.forEach((image) => {
+        body.append('images', image);
+      });
+
+      const res = await fetch(`${API_BASE}/landlord/properties`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
         },
-        body: JSON.stringify(payload),
+        body,
       });
 
       const result = await res.json();
-      if (res.ok && result.success) {
-        showToast('Property listed successfully!');
-        onSuccess();
-        onClose();
-      } else {
-        showToast(result.message || 'Failed to list property', 'error');
+      if (!res.ok || !result.success) {
+        throw new Error(result.message || 'Failed to create property.');
       }
+
+      setFormData(initialFormData);
+      setImages([]);
+      setImagePreviews([]);
+      showToast?.('Property created successfully!', 'success');
+      onSuccess?.();
+      onClose();
     } catch (err) {
-      showToast('Something went wrong!', 'error');
+      const msg = err instanceof Error ? err.message : 'Something went wrong.';
+      setError(msg);
+      showToast?.(msg, 'error');
     } finally {
       setLoading(false);
     }
   };
 
+  const inputClass =
+    'w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm text-black dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 transition';
+
+  const labelClass =
+    'block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1.5';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h2 className="text-lg font-bold text-slate-800">Create New Property Listing</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 font-bold cursor-pointer">✕</button>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-property-modal-title"
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 text-black dark:text-slate-100 shadow-xl"
+      >
+        {/* Modal Header */}
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4 mb-6">
+          <div>
+            <h2
+              id="add-property-modal-title"
+              className="text-xl sm:text-2xl font-extrabold text-black dark:text-white"
+            >
+              Create New <span className="text-blue-700 dark:text-blue-400">Property</span>
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+              Add apartment specs, utility charges, and photos.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="rounded-xl bg-slate-100 dark:bg-slate-800 p-2.5 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+          >
+            <FaTimes className="w-4 h-4" />
+          </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="text-xs font-semibold text-slate-600">Property Title</label>
-            <input
-              type="text"
-              required
-              value={formData.title}
-              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              placeholder="e.g. Modern Luxury Apartment"
-              className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-600 text-slate-700"
-            />
-          </div>
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {error && (
+            <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 p-3.5 text-xs sm:text-sm font-medium text-red-700 dark:text-red-400">
+              {error}
+            </div>
+          )}
 
-          <div className="grid grid-cols-2 gap-4">
+          {/* Basic Info */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 text-blue-700 dark:text-blue-400 font-bold text-sm">
+              <FaHome className="w-4 h-4" />
+              <span>Basic Information</span>
+            </div>
+
             <div>
-              <label className="text-xs font-semibold text-slate-600">Price Per Month (BDT)</label>
+              <label className={labelClass}>Property Title *</label>
               <input
-                type="number"
+                name="title"
                 required
-                value={formData.pricePerMonth}
-                onChange={(e) => setFormData({ ...formData, pricePerMonth: e.target.value })}
-                placeholder="25000"
-                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-600 text-slate-700"
+                value={formData.title}
+                onChange={handleChange}
+                placeholder="Modern Luxury Family Apartment"
+                className={inputClass}
               />
             </div>
-            <div>
-              <label className="text-xs font-semibold text-slate-600">Category</label>
-              <div className="relative mt-1">
-                <select
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className={labelClass}>Monthly Rent (BDT) *</label>
+                <input
+                  name="pricePerMonth"
+                  type="number"
+                  min="1"
                   required
-                  value={formData.categoryId}
-                  onChange={(e) => setFormData({ ...formData, categoryId: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-600 bg-white appearance-none cursor-pointer text-slate-700"
-                >
-                  <option value="" disabled className="text-slate-400">Select Category</option>
-                  {categoryList.map((cat: any) => (
-                    <option key={cat.id || cat._id} value={cat.id || cat._id} className="py-2 text-slate-700 bg-white">
-                      {cat.name}
+                  value={formData.pricePerMonth}
+                  onChange={handleChange}
+                  placeholder="25000"
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Category *</label>
+                <div className="relative">
+                  <select
+                    name="categoryId"
+                    required
+                    value={formData.categoryId}
+                    onChange={handleChange}
+                    className={inputClass}
+                  >
+                    <option value="">
+                      {fetchingCategories ? 'Loading categories...' : 'Select Category'}
                     </option>
-                  ))}
-                </select>
-                <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-                  <ChevronDown size={16} />
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+                    {fetchingCategories ? (
+                      <FaSpinner className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <FaChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <div>
-            <label className="text-xs font-semibold text-slate-600">Location</label>
-            <input
-              type="text"
-              required
-              value={formData.location}
-              onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-              placeholder="e.g. Gulshan, Dhaka"
-              className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-600 text-slate-700"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-slate-600">Image URL / Link</label>
-            <div className="mt-1 flex items-center gap-2">
-              <ImageIcon size={18} className="text-slate-400 shrink-0" />
+            <div>
+              <label className={labelClass}>Location / Address *</label>
               <input
-                type="url"
-                value={formData.imageUrl}
-                onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                placeholder="https://example.com/image.jpg"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-600 text-slate-700"
+                name="location"
+                required
+                value={formData.location}
+                onChange={handleChange}
+                placeholder="Gulshan, Dhaka"
+                className={inputClass}
               />
             </div>
-            {formData.imageUrl && (
-              <div className="mt-2">
-                <img src={formData.imageUrl} alt="Preview" className="h-20 w-full object-cover rounded-xl border border-slate-100" />
+
+            <div>
+              <label className={labelClass}>Description *</label>
+              <textarea
+                name="description"
+                required
+                rows={3}
+                value={formData.description}
+                onChange={handleChange}
+                placeholder="Describe your property..."
+                className={inputClass}
+              />
+            </div>
+          </div>
+
+          {/* Images */}
+          <div className="space-y-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-2 text-blue-700 dark:text-blue-400 font-bold text-sm">
+              <FaCloudUploadAlt className="w-4 h-4" />
+              <span>Property Images (Up to 10) *</span>
+            </div>
+
+            <label className="block cursor-pointer rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/50 hover:border-blue-600 p-5 text-center transition">
+              <FaCloudUploadAlt className="mx-auto mb-2 h-7 w-7 text-blue-700 dark:text-blue-400" />
+              <p className="text-sm font-semibold text-black dark:text-white">
+                Click to upload local images
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                PNG, JPG, WEBP up to 5MB each
+              </p>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleImageChange}
+                className="hidden"
+              />
+            </label>
+
+            {imagePreviews.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {imagePreviews.map((src, index) => (
+                  <div
+                    key={`${src}-${index}`}
+                    className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700"
+                  >
+                    <img
+                      src={src}
+                      alt={`Preview ${index + 1}`}
+                      className="h-full w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeImage(index)}
+                      aria-label="Remove image"
+                      className="absolute top-2 right-2 rounded-xl bg-black/75 p-1.5 text-white hover:bg-blue-600 transition"
+                    >
+                      <FaTimes className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
           </div>
 
-          <div>
-            <label className="text-xs font-semibold text-slate-600">Amenities (Comma separated)</label>
-            <input
-              type="text"
-              value={formData.amenities}
-              onChange={(e) => setFormData({ ...formData, amenities: e.target.value })}
-              placeholder="WiFi, AC, Lift, Parking"
-              className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-600 text-slate-700"
-            />
+          {/* Apartment Specs */}
+          <div className="space-y-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-2 text-blue-700 dark:text-blue-400 font-bold text-sm">
+              <FaBuilding className="w-4 h-4" />
+              <span>Apartment Details</span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+              {[
+                { name: 'sqft', label: 'Area (Sqft)', type: 'number', placeholder: '1200' },
+                { name: 'beds', label: 'Beds', type: 'number', placeholder: '3' },
+                { name: 'baths', label: 'Baths', type: 'number', placeholder: '2' },
+                { name: 'balconies', label: 'Balconies', type: 'number', placeholder: '2' },
+                { name: 'drawingRooms', label: 'Drawing Rooms', type: 'number', placeholder: '1' },
+                { name: 'floorNumber', label: 'Floor No.', type: 'text', placeholder: '5th' },
+                { name: 'totalFloors', label: 'Total Floors', type: 'number', placeholder: '10' },
+              ].map((field) => (
+                <div key={field.name}>
+                  <label className={labelClass}>{field.label}</label>
+                  <input
+                    name={field.name}
+                    type={field.type}
+                    min={field.type === 'number' ? '0' : undefined}
+                    value={formData[field.name as keyof typeof formData] as string}
+                    onChange={handleChange}
+                    placeholder={field.placeholder}
+                    className={inputClass}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
 
-          <div>
-            <label className="text-xs font-semibold text-slate-600">Description</label>
-            <textarea
-              rows={3}
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              placeholder="Detailed description of the property..."
-              className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-600 text-slate-700"
-            />
+          {/* Utilities & Facilities */}
+          <div className="space-y-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-2 text-blue-700 dark:text-blue-400 font-bold text-sm">
+              <FaWallet className="w-4 h-4" />
+              <span>Charges, Bills &amp; Facilities</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className={labelClass}>Service Charge (BDT)</label>
+                <input
+                  type="number"
+                  min="0"
+                  name="serviceCharge"
+                  value={formData.serviceCharge}
+                  onChange={handleChange}
+                  placeholder="2000"
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>
+                  <FaBolt className="inline mr-1 text-blue-600" />
+                  Electricity Bill
+                </label>
+                <input
+                  name="electricityBillInfo"
+                  value={formData.electricityBillInfo}
+                  onChange={handleChange}
+                  placeholder="Prepaid / Tenant pays"
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>
+                  <FaTint className="inline mr-1 text-blue-600" />
+                  Water Bill
+                </label>
+                <input
+                  name="waterBillInfo"
+                  value={formData.waterBillInfo}
+                  onChange={handleChange}
+                  placeholder="Included in service charge"
+                  className={inputClass}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-5 pt-1">
+              {[
+                { name: 'hasLift', label: 'Lift Available', icon: FaCheckCircle },
+                { name: 'hasParking', label: 'Parking Available', icon: FaCar },
+                { name: 'isAvailable', label: 'Available Immediately', icon: FaCheckCircle },
+              ].map((item) => (
+                <label
+                  key={item.name}
+                  className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-black dark:text-slate-200 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    name={item.name}
+                    checked={Boolean(formData[item.name as keyof typeof formData])}
+                    onChange={handleChange}
+                    className="h-4 w-4 rounded accent-blue-600"
+                  />
+                  <span>{item.label}</span>
+                </label>
+              ))}
+            </div>
+
+            <div>
+              <label className={labelClass}>Amenities (Comma Separated)</label>
+              <input
+                name="amenities"
+                value={formData.amenities}
+                onChange={handleChange}
+                placeholder="WiFi, AC, Generator, Security"
+                className={inputClass}
+              />
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 pt-2">
-            <input
-              type="checkbox"
-              id="isAvailableToggle"
-              checked={formData.isAvailable}
-              onChange={(e) => setFormData({ ...formData, isAvailable: e.target.checked })}
-              className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-            />
-            <label htmlFor="isAvailableToggle" className="text-sm font-medium text-slate-700 cursor-pointer">
-              Mark as Available Immediately
-            </label>
-          </div>
-
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+          {/* Actions */}
+          <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              className="rounded-xl bg-slate-100 dark:bg-slate-800 px-5 py-2.5 text-xs sm:text-sm font-semibold text-black dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={loading}
-              className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50 cursor-pointer"
+              disabled={loading || fetchingCategories}
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-6 py-2.5 text-xs sm:text-sm font-bold text-white transition disabled:opacity-50"
             >
-              {loading && <Loader2 className="animate-spin" size={16} />}
-              Save Listing
+              {loading && <FaSpinner className="w-3.5 h-3.5 animate-spin" />}
+              <span>{loading ? 'Publishing...' : 'Publish Property'}</span>
             </button>
           </div>
         </form>
