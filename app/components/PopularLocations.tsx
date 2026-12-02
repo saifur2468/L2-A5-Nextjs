@@ -284,7 +284,7 @@ export default function PopularPlacesSection() {
           DEFAULT_LOCATIONS.map(async (loc) => {
             const keyword = loc.split(',')[0].trim();
             const res = await fetch(
-              `https://prisma-project-tau-dun.vercel.app/properties?location=${encodeURIComponent(keyword)}`,
+              `https://prisma-project-tau-dun.vercel.app/api/properties?location=${encodeURIComponent(keyword)}`,
             );
             if (!res.ok) return { location: loc, count: 0 };
             const json = await res.json();
