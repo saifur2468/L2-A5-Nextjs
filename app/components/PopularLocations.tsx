@@ -280,12 +280,11 @@ export default function PopularPlacesSection() {
           }
         }
 
-        // 2) Direct fallback: query /api/properties?location=... across locations
         const results = await Promise.all(
           DEFAULT_LOCATIONS.map(async (loc) => {
             const keyword = loc.split(',')[0].trim();
             const res = await fetch(
-              `http://localhost:5000/api/properties?location=${encodeURIComponent(keyword)}`,
+              `https://prisma-project-tau-dun.vercel.app/properties?location=${encodeURIComponent(keyword)}`,
             );
             if (!res.ok) return { location: loc, count: 0 };
             const json = await res.json();
